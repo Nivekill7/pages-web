@@ -6,8 +6,25 @@ Dans ce guide :
 - `<utilisateur>` = l'utilisateur Linux qui fait tourner le serveur Minecraft (et le panneau) ;
 - `<depot>` = l'adresse HTTPS du dépôt GitHub du panneau (`https://github.com/<compte>/<nom>.git`).
 
-Plan : la v2 s'installe dans `~/gtnh_panel_v2` et tourne **à côté** de la v1, sur le port **3002** (la v1 garde 3001).
-Une fois la v2 validée, on arrête la v1, la v2 prend le port **3001**, puis on archive la v1.
+Deux copies de la v2, chacune avec son dossier, son `.env`, ses données et son service :
+
+| Copie | Dossier | Branche suivie | Port | Service systemd |
+|---|---|---|---|---|
+| Essai | `~/gtnh_panel_dev` | `dev` | 3002 | `gtnh-panel-dev` |
+| Stable (plus tard) | `~/gtnh_panel_v2` | `panneau-gtnh` | 3001 | `gtnh-panel-v2` |
+
+On commence par la copie d'essai, **à côté** de la v1 (qui garde 3001 et le service `gtnh-panel`). Les étapes 2 à 7
+ci-dessous sont écrites pour elle. Une fois validée, on installe la copie stable de la même façon (en remplaçant
+dossier, branche, port et nom de service), on arrête la v1 (étape 11), puis on archive la v1.
+
+Cycle de travail ensuite : modifier sur le PC, pousser sur `dev`, mettre à jour la copie d'essai depuis son panneau.
+Quand c'est bon, fusionner `dev` dans `panneau-gtnh` (GitHub Desktop : Branch > Merge into current branch), pousser,
+puis mettre à jour la copie stable.
+
+**Deux panneaux pilotent le même serveur Minecraft.** Pendant qu'ils tournent ensemble :
+- garder l'arrêt automatique (Planification) actif dans **un seul** panneau, et ne pas planifier la même ouverture dans
+  les deux ;
+- mettre `NOTIFS_HA_ACTIVES=0` dans la copie d'essai, sinon chaque alerte arrive deux fois.
 
 ## Règles sudo
 
@@ -51,14 +68,14 @@ sudo systemctl daemon-reload
 ## 2. Récupérer le code
 
 ```bash
-git clone -b panneau-gtnh <depot> ~/gtnh_panel_v2
-cd ~/gtnh_panel_v2
+git clone -b dev <depot> ~/gtnh_panel_dev
+cd ~/gtnh_panel_dev
 npm ci
 npm run build
 ```
 
-Le dépôt est public : aucune clé GitHub n'est nécessaire sur le serveur. Le panneau est sur la branche `panneau-gtnh`
-(d'où `-b panneau-gtnh`, et `OTA_BRANCHE=panneau-gtnh` dans `.env`).
+Le dépôt est public : aucune clé GitHub n'est nécessaire sur le serveur. La copie doit être sur la branche qu'elle suit
+(`-b dev` ici, `OTA_BRANCHE=dev` dans son `.env`) : sinon la mise à jour à distance refuse de tourner.
 
 ## 3. Configurer `.env`
 
@@ -69,8 +86,21 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"  
 nano .env
 ```
 
-À remplir : `MODE=reel`, `PORT=3002` (pendant l'essai), `SESSION_SECRET`, `RCON_PASSWORD` (celui de
-`server.properties`). Vérifier `BACKUP_DIR_HDD`, `HDD_MONTAGE`, `TRASH_DIR`. `HA_WEBHOOK_URL` : voir l'étape 8.
+À remplir pour la copie d'essai :
+
+| Variable | Essai (`~/gtnh_panel_dev`) | Stable (`~/gtnh_panel_v2`) |
+|---|---|---|
+| `MODE` | `reel` | `reel` |
+| `PORT` | `3002` | `3001` |
+| `OTA_BRANCHE` | `dev` | `panneau-gtnh` |
+| `DATA_DIR` | `./data` (= `~/gtnh_panel_dev/data`) | `./data` (= `~/gtnh_panel_v2/data`) |
+| `SESSION_SECRET` | un secret à elle | un autre secret |
+| `NOTIFS_HA_ACTIVES` | `0` | `1` |
+| `RCON_PASSWORD` | celui de `server.properties` | le même |
+
+`DATA_DIR=./data` est relatif au dossier de la copie : comptes, jetons, réglages et journal restent donc séparés.
+Les comptes sont à créer dans chaque copie (étape 4). Vérifier aussi `BACKUP_DIR_HDD`, `HDD_MONTAGE`, `TRASH_DIR`.
+`HA_WEBHOOK_URL` : voir l'étape 8.
 
 Les secrets (session, RCON, webhook) ne vont que dans `.env` (droits 600), jamais dans git.
 
@@ -94,12 +124,12 @@ curl -s http://127.0.0.1:3002/api/auth/moi        # attendu : {"erreur":"Non con
 
 `Ctrl+C` pour arrêter.
 
-## 6. Service systemd `gtnh-panel-v2`
+## 6. Service systemd `gtnh-panel-dev`
 
 ```bash
-sudo tee /etc/systemd/system/gtnh-panel-v2.service >/dev/null <<EOF
+sudo tee /etc/systemd/system/gtnh-panel-dev.service >/dev/null <<EOF
 [Unit]
-Description=Panneau GT:NH v2
+Description=Panneau GT:NH v2 (essai, branche dev)
 After=network-online.target
 Wants=network-online.target
 
@@ -107,7 +137,7 @@ Wants=network-online.target
 Type=simple
 User=$USER
 Group=$(id -gn)
-WorkingDirectory=$HOME/gtnh_panel_v2
+WorkingDirectory=$HOME/gtnh_panel_dev
 ExecStart=$(command -v node) server/index.js
 Restart=always
 RestartSec=3
@@ -123,9 +153,9 @@ TimeoutStopSec=50min
 WantedBy=multi-user.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now gtnh-panel-v2
-systemctl status gtnh-panel-v2 --no-pager
-journalctl -u gtnh-panel-v2 -n 30 --no-pager
+sudo systemctl enable --now gtnh-panel-dev
+systemctl status gtnh-panel-dev --no-pager
+journalctl -u gtnh-panel-dev -n 30 --no-pager
 ```
 
 (À lancer en tant que `<utilisateur>` : `$USER`, `$HOME` et `$(id -gn)` sont remplacés par ses valeurs.)
@@ -149,7 +179,7 @@ Adresse : `https://<machine>.<tailnet>.ts.net:8444`.
    aléatoire, méthode POST, « local seulement ». Action : notifier le téléphone avec le message
    `{{ trigger.json.message }}` (et `{{ trigger.json.gravite }}` dans le titre si voulu).
 2. Mettre l'URL complète dans `.env` : `HA_WEBHOOK_URL=http://127.0.0.1:8123/api/webhook/<identifiant>`.
-3. `sudo systemctl restart gtnh-panel-v2`, puis Avancé > Notifications > **Envoyer un essai**.
+3. `sudo systemctl restart gtnh-panel-<copie>`, puis Avancé > Notifications > **Envoyer un essai**.
 
 Événements envoyés : plantage (ou relance par systemd), HDD non monté, disque presque plein, plus de copies pendant
 qu'on joue, rollback. Au plus un par type et par 30 min.
@@ -184,21 +214,25 @@ protège de la suppression depuis le panneau, mais **pas** du tri automatique.
       sans cliquer, après une sauvegarde automatique (voir docs/PROGRESSION.md, « À vérifier sur le vrai serveur »).
 - [ ] Redémarrer la machine un soir : le serveur Minecraft reste **fermé**, le panneau répond.
 
-## 11. Bascule : la v2 prend le port 3001
+## 11. Bascule : la copie stable remplace la v1 sur le port 3001
+
+Installer d'abord la copie stable avec les étapes 2 à 6, en remplaçant `dev` par `panneau-gtnh`,
+`~/gtnh_panel_dev` par `~/gtnh_panel_v2`, `gtnh-panel-dev` par `gtnh-panel-v2` et en mettant `PORT=3001` dans son
+`.env`. **Ne pas lancer son service tant que la v1 tient le port 3001** (étape 6 : `daemon-reload` seulement). Puis :
 
 ```bash
-sudo systemctl disable --now gtnh-panel                  # arrête la v1
-sed -i 's/^PORT=.*/PORT=3001/' ~/gtnh_panel_v2/.env
-sudo systemctl restart gtnh-panel-v2
-sudo tailscale serve --https=8444 off
-sudo tailscale serve --bg --https=8444 http://127.0.0.1:3001
+sudo systemctl disable --now gtnh-panel                  # arrête la v1, libère le port 3001
+sudo systemctl enable --now gtnh-panel-v2
 curl -s http://127.0.0.1:3001/api/auth/moi
+tailscale serve status                                   # l'adresse qui menait à 3001 mène maintenant à la v2
 ```
+
+La copie d'essai peut rester sur 3002 pour la suite (penser à ne garder l'arrêt automatique que dans un panneau).
 
 Mettre à jour le Stream Deck : nouvelle adresse et en-tête `Authorization: Bearer <jeton>` (les anciennes routes
 `/api/start` etc. marchent toujours, mais demandent maintenant un jeton).
 
-**Attention :** la v1 arrêtait le serveur Minecraft après 15 min sans joueur. La v2 ne le fait pas.
+L'arrêt automatique après 15 min sans joueur, que faisait la v1, est dans Planification de la v2 (actif par défaut).
 
 ## 12. Archiver la v1 (après une semaine sans souci)
 
@@ -219,10 +253,14 @@ sudo systemctl enable --now gtnh-panel
 
 ## Mises à jour du panneau (ensuite)
 
-1. Sur le PC : modifier, `npm test`, puis pousser sur la branche `panneau-gtnh` (GitHub Desktop : Commit, puis Push origin).
-2. Dans le panneau : Avancé > Mises à jour, taper « METTRE A JOUR ». Le panneau fait `git fetch`, avance rapide seulement,
-   `npm ci`, build, puis redémarre. En cas d'échec, il revient tout seul à la version d'avant.
+1. Sur le PC : modifier, `npm test`, puis pousser sur la branche `dev` (GitHub Desktop : Commit, puis Push origin).
+2. Dans le panneau d'essai (3002) : Avancé > Mises à jour, taper « METTRE A JOUR ». Le panneau fait `git fetch`, avance
+   rapide seulement, `npm ci`, build, puis redémarre. En cas d'échec, il revient tout seul à la version d'avant.
 3. Bouton « Revenir à … » pour annuler la dernière mise à jour.
+4. Quand l'essai est bon : dans GitHub Desktop, aller sur `panneau-gtnh`, Branch > Merge into current branch > `dev`,
+   Push origin, puis « METTRE A JOUR » dans le panneau stable.
+
+Ne jamais pousser sur `dev` un historique réécrit (force push) : l'avance rapide serait refusée.
 
 Ne jamais modifier les fichiers suivis par git directement sur le serveur : la mise à jour serait refusée. La
 configuration est dans `.env` et les données dans `data/`, tous deux hors de git.

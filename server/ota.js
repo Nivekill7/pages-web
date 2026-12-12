@@ -22,6 +22,10 @@ function git(args, cwd = config.racine) {
     });
   });
 }
+// --include=dev : le service tourne avec NODE_ENV=production, et sans cette option « npm ci » n'installerait pas
+// vite (devDependency), donc « npm run build » échouerait, et le retour automatique aussi.
+const NPM_CI = ['ci', '--include=dev', '--no-audit', '--no-fund'];
+
 function npm(args) {
   return new Promise((resolve, reject) => {
     execFile('npm', args, { cwd: config.racine, timeout: 600_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -61,6 +65,11 @@ export function lancerMiseAJour({ confirmation, retour }, qui) {
         dire(`Retour au commit ${cible.slice(0, 8)}`);
         await git(['reset', '--hard', cible]);
       } else {
+        // La copie doit être sur la branche qu'elle suit : sinon l'avance rapide déplacerait une autre branche.
+        const actuelle = await git(['rev-parse', '--abbrev-ref', 'HEAD']);
+        if (actuelle !== config.ota.branche) {
+          throw new Error(`Le panneau est sur la branche « ${actuelle} » mais OTA_BRANCHE=${config.ota.branche} : corriger .env ou faire « git switch ${config.ota.branche} »`);
+        }
         dire(`git fetch origin ${config.ota.branche}`);
         await git(['fetch', 'origin', config.ota.branche]);
         cible = await git(['rev-parse', `origin/${config.ota.branche}`]);
@@ -69,7 +78,7 @@ export function lancerMiseAJour({ confirmation, retour }, qui) {
         await git(['merge', '--ff-only', `origin/${config.ota.branche}`]);
       }
       fs.writeFileSync(fichierPrecedent, avant + '\n');
-      dire('npm ci'); await npm(['ci', '--no-audit', '--no-fund']);
+      dire('npm ci'); await npm(NPM_CI);
       dire('npm run build'); await npm(['run', 'build']);
       journaliser(qui, retour ? 'ota.retour' : 'ota.appliquee', { de: avant.slice(0, 8), vers: cible.slice(0, 8) });
       dire('Terminé. Le panneau redémarre dans 2 s (systemd le relance).');
@@ -85,7 +94,7 @@ export function lancerMiseAJour({ confirmation, retour }, qui) {
           await git(['reset', '--hard', avant]);
           // npm ci / build ont pu commencer avec la nouvelle version : on remet dépendances et front de l'ancienne.
           dire('Reconstruction de la version précédente (npm ci, build)');
-          await npm(['ci', '--no-audit', '--no-fund']);
+          await npm(NPM_CI);
           await npm(['run', 'build']);
           dire('Version précédente remise. Le panneau continue de tourner sans redémarrer.');
         }
