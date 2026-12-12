@@ -1,0 +1,22 @@
+# Dépendances et build
+node_modules/
+web/dist/
+__pycache__/
+*.pyc
+
+# Données du panneau (comptes, jetons, journal, historique, épingles de démo) : jamais dans git
+data/
+
+# Secrets : seul l'exemple est publié
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Divers
+*.log
+.claude/
+.vscode/
+.DS_Store
+Thumbs.db

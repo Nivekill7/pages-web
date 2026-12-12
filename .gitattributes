@@ -1,0 +1,4 @@
+# Fins de ligne Linux partout : le panneau tourne sur un serveur Linux (scripts Python, fichiers .env).
+* text=auto eol=lf
+*.png binary
+*.ico binary

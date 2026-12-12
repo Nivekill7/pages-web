@@ -1,0 +1,32 @@
+{
+  "name": "gtnh-panel-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Panneau de gestion d'un serveur Minecraft GT:NH (v2)",
+  "engines": {
+    "node": ">=18.15"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "demo": "vite build && node scripts/demo.js",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "utilisateur": "node scripts/utilisateur.js",
+    "test": "node --test tests/api.test.js",
+    "test:python": "python3 outils/test_gestion_backups.py"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "rcon-client": "^4.2.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.0.7"
+  }
+}
+
