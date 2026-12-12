@@ -9,9 +9,10 @@ export const CATALOGUE = [
   { type: 'disque_plein', gravite: 'critique', description: `Moins de ${config.notifs.disquePourcent} % d'espace libre sur le SSD ou le HDD.` },
   { type: 'backups_arretees', gravite: 'important', description: `Aucune nouvelle copie depuis ${config.notifs.backupMinutes} min alors que des joueurs sont connectés.` },
   { type: 'rollback', gravite: 'important', description: 'Un rollback a été lancé, réussi ou raté.' },
+  { type: 'modpack', gravite: 'important', description: 'Mise à jour du modpack ou retour arrière : lancé, réussi ou raté.' },
   { type: 'essai', gravite: 'info', description: "Notification d'essai envoyée à la main depuis Avancé." },
 ];
-const SANS_PAUSE = ['rollback', 'essai'];
+const SANS_PAUSE = ['rollback', 'essai', 'modpack'];
 
 const recents = [];
 const dernierEnvoi = new Map();

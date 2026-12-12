@@ -227,6 +227,8 @@ export default function Sauvegardes() {
         )}
       </EnTetePage>
 
+      <DerniereSauvegarde date={etat?.derniereBackup} maintenant={maintenant} />
+
       {tacheId && (
         <SuiviTache
           key={tacheId}
@@ -356,6 +358,23 @@ export default function Sauvegardes() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
+      )}
+    </div>
+  );
+}
+
+// Date et heure de la dernière copie (déplacé du tableau de bord). Orange après 26 h sans copie.
+function DerniereSauvegarde({ date, maintenant }) {
+  const vieille = date && maintenant - new Date(date).getTime() > 26 * 3600 * 1000;
+  return (
+    <div className={`bandeau ${!date || vieille ? "bandeau-orange" : "bandeau-bleu"} bandeau-grand derniere-sauvegarde`}>
+      <Icone nom="sauvegardes" taille={18} />
+      {date ? (
+        <span>
+          Dernière sauvegarde : <strong>{dateAbsolue(date)}</strong> <span className="meta">({relatif(date, maintenant)})</span>
+        </span>
+      ) : (
+        <span>Aucune sauvegarde trouvée.</span>
       )}
     </div>
   );

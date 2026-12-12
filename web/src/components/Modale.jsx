@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import Icone from './Icone.jsx';
 
 // Fenêtre modale accessible : Échap pour fermer, focus piégé, retour du focus à la fermeture.
@@ -45,7 +46,9 @@ export default function Modale({ titre, children, pied, onFermer, ton, large = f
     };
   }, []);
 
-  return (
+  // Portail vers <body> : une carte « verre » (backdrop-filter) devient sinon le cadre du position: fixed,
+  // et la fenêtre reste coincée dans la carte au lieu de couvrir l'écran.
+  return createPortal(
     <div
       className="modale-fond"
       onMouseDown={(e) => {
@@ -68,7 +71,8 @@ export default function Modale({ titre, children, pied, onFermer, ton, large = f
         <div className="modale-corps">{children}</div>
         {pied && <footer className="modale-pied">{pied}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -258,6 +258,23 @@ Le flux `/api/flux` envoie l'événement `progression` (`{majLe}`) quand les fic
 | POST | `/api/admin/ota/appliquer` | `{confirmation:"METTRE A JOUR"}` → 200 `{tache}` (refusé si OTA coupée) |
 | POST | `/api/admin/ota/retour` | `{confirmation:"METTRE A JOUR"}` → 200 `{tache}` : revient au commit d'avant la dernière mise à jour |
 
+### Nouveautés du 2026-12-12
+
+| Méthode | Route | Permission | Corps / réponse |
+|---|---|---|---|
+| GET | `/api/joueurs/stats?jours=30` | `joueurs.moderer` | heures d'ouverture, temps de jeu, sessions, AFK par joueur, par jour, par heure (voir Avancé > Doc API) |
+| GET | `/api/console/commandes` | `console` | `{lueLe, commandes:[{cmd, usage}]}` : commandes annoncées par le serveur |
+| POST | `/api/console/commandes/lire` | `rcon` (admin) | relit `help` page par page sur le serveur |
+| POST | `/api/serveur/annonce` | `planif.gerer` | `{message}` : `say` à tous les joueurs |
+| POST | `/api/planification` | `planif.gerer` | `{quand, action, message?, repeter?:[0-6], note?}` ; actions : `demarrer`, `arreter`, `redemarrer`, `sauver`, `backup`, `annonce` |
+| GET | `/api/admin/modpack` | admin | version installée, versions publiées, préparation, copies d'avant mise à jour |
+| POST | `/api/admin/modpack/preparer` | admin (session) | `{url}` : télécharge et compare (le serveur n'est pas touché) |
+| POST | `/api/admin/modpack/annuler` | admin (session) | efface la préparation |
+| POST | `/api/admin/modpack/appliquer` | admin (session) | `{confirmation:"METTRE A JOUR", garderMods:[...]}` |
+| POST | `/api/admin/modpack/retour` | admin (session) | `{id, confirmation:"REVENIR"}` |
+
+La documentation complète, avec des exemples `curl` à copier, est aussi dans le panneau : **Avancé > Doc API**.
+
 ### Comptes et whitelist
 
 Chaque compte peut avoir un **pseudo Minecraft** (facultatif). L'admin décide s'il est dans la whitelist (case à cocher).
@@ -289,6 +306,9 @@ en-tête `Authorization: Bearer <jeton user>`. Un jeton `user` suffit pour déma
 - `server/adaptateurs/demo.js` : simulation complète
 - `server/whitelist.js` : lien comptes ↔ whitelist (avec file d'attente quand le serveur est arrêté)
 - `server/progression.js`, `server/checklists.js` : page Progression
+- `server/activite.js` : sessions, heures d'ouverture et AFK (statistiques de la page Joueurs)
+- `server/commandesServeur.js` + `web/src/commandes.js` : aide-mémoire et autocomplétion de la console
+- `server/majModpack.js` : mise à jour du modpack (moteur générique) ; règles propres à GT:NH dans `server/modpacks/gtnh/maj.js`
 - `server/quetes/betterquesting.js` : lecture des fichiers BetterQuesting (réutilisable par d'autres modpacks)
 - `server/modpacks/` : un adaptateur par modpack (`gtnh/` : chemin des quêtes et checklists par tier)
 - `outils/gestion_backups.py` : tri SSD/HDD avec copies épinglées (à copier dans `~/gtnh_tools`, voir `outils/INSTALLER-gestion_backups.md`)

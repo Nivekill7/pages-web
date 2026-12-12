@@ -184,6 +184,12 @@ Adresse : `https://<machine>.<tailnet>.ts.net:8444`.
 Événements envoyés : plantage (ou relance par systemd), HDD non monté, disque presque plein, plus de copies pendant
 qu'on joue, rollback. Au plus un par type et par 30 min.
 
+### Que mettre dans HA_WEBHOOK_URL (rappel)
+
+L'URL complète du webhook de l'automatisation, par exemple `http://127.0.0.1:8123/api/webhook/<identifiant>` si Home
+Assistant tourne sur la même machine (sinon son adresse sur le réseau ou le tailnet). L'identifiant est un secret :
+seulement dans `.env`. L'événement `modpack` (mise à jour du modpack lancée, réussie ou ratée) s'ajoute à la liste.
+
 ## 9. Copies épinglées dans le tri automatique
 
 Voir `outils/INSTALLER-gestion_backups.md` (mode à blanc d'abord). Tant que ce n'est pas fait, épingler une copie la
@@ -251,10 +257,42 @@ mv ~/archives/gtnh_panel-v1 ~/gtnh_panel     # si déjà archivée
 sudo systemctl enable --now gtnh-panel
 ```
 
+## Mise à jour du modpack (Avancé > Modpack)
+
+Même procédure que celle faite à la main le 2026-12-12, en deux étapes lancées par un admin :
+
+1. **Préparer** : coller l'adresse du zip SERVEUR (seul `downloads.gtnewhorizons.com` est accepté) ou cliquer une
+   version publiée. Le panneau télécharge, décompresse dans `data/modpack/` et compare. Le serveur n'est pas touché.
+   On voit les mods retirés (case à cocher pour en garder un), ajoutés, mis à jour, et la ligne `java` du script de
+   démarrage où sera mis le drapeau.
+2. **Appliquer** (taper « METTRE A JOUR ») : joueurs prévenus, `save-all`, arrêt, copie complète du dossier serveur
+   (sans `backups/`) dans `MAJ_SAUVEGARDES`, remplacement de `mods`, `config`, `libraries` et des `.jar` de la
+   racine, premier démarrage avec `-Dfml.queryResult=confirm`, puis retrait du drapeau dès que le serveur répond.
+   Gardés : `World*`, `server.properties`, whitelist, ops, bans, `serverutilities`, `visualprospecting`,
+   `journeymap`, `backups`, `startserver-java9.sh`.
+3. **Revenir** (taper « REVENIR ») sur une copie d'avant mise à jour : l'installation actuelle est renommée
+   `gtnh_server.annule-<date>` (rien n'est effacé), la copie est remise (mods ET monde de ce moment-là), le serveur
+   redémarre. Supprimer le dossier `.annule-` à la main quand tout va bien.
+
+Prérequis sur le serveur (une fois) :
+
+```bash
+mkdir -p /mnt/hdd/gtnh-backups/avant-maj      # dossier des copies, au nom de l'utilisateur du panneau
+ls -ld ~/gtnh_server ~/gtnh_server/mods       # doivent appartenir à l'utilisateur du panneau
+python3 -c "import zipfile"                   # décompression du zip
+```
+
+- Le dossier personnel doit être modifiable par cet utilisateur (le retour arrière renomme `~/gtnh_server`).
+- Il faut environ 2 fois la taille du serveur (sans les backups) de libre sur le HDD, et quelques Go dans `data/`.
+- Une seule copie du panneau à la fois : lancer les mises à jour depuis la copie stable OU la copie d'essai, pas
+  les deux en même temps (chaque copie a son propre verrou, et les deux pilotent le même serveur).
+- Si le script de démarrage maison lance java par une variable (`$JAVA`), le panneau ne trouve pas la ligne et le
+  dit à l'étape 1 : mettre alors le drapeau à la main pour le premier démarrage.
+
 ## Mises à jour du panneau (ensuite)
 
 1. Sur le PC : modifier, `npm test`, puis pousser sur la branche `dev` (GitHub Desktop : Commit, puis Push origin).
-2. Dans le panneau d'essai (3002) : Avancé > Mises à jour, taper « METTRE A JOUR ». Le panneau fait `git fetch`, avance
+2. Dans le panneau d'essai (3002) : Avancé > Panneau, taper « METTRE A JOUR ». Le panneau fait `git fetch`, avance
    rapide seulement, `npm ci`, build, puis redémarre. En cas d'échec, il revient tout seul à la version d'avant.
 3. Bouton « Revenir à … » pour annuler la dernière mise à jour.
 4. Quand l'essai est bon : dans GitHub Desktop, aller sur `panneau-gtnh`, Branch > Merge into current branch > `dev`,

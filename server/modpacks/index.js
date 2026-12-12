@@ -5,6 +5,7 @@
 //   id, nom, versions
 //   quetes : { format: 'betterquesting' | null, dossier(config) }   (null = pas de lecture de quêtes)
 //   checklists : { avertissement, tiers: [...], listes: [...], sources: [...] }
+//   maj : (facultatif) règles de mise à jour du modpack, voir gtnh/maj.js et server/majModpack.js
 import { config } from '../config.js';
 import gtnh from './gtnh/index.js';
 

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { SECTIONS_API, exempleCurl } from '../apiDocs.js';
+import MajModpack from '../components/MajModpack.jsx';
 import { api, PSEUDO_VALIDE } from '../api.js';
 import { useSession } from '../contexte.js';
 import { PERMISSIONS } from '../constantes.js';
@@ -13,9 +15,11 @@ import { useToasts } from '../components/Toasts.jsx';
 const ONGLETS = [
   { id: 'comptes', libelle: 'Comptes', icone: 'utilisateur' },
   { id: 'jetons', libelle: 'Jetons d’API', icone: 'cle' },
+  { id: 'api', libelle: 'Doc API', icone: 'console' },
   { id: 'journal', libelle: 'Journal', icone: 'journal' },
   { id: 'notifications', libelle: 'Notifications', icone: 'cloche' },
-  { id: 'maj', libelle: 'Mises à jour', icone: 'maj' },
+  { id: 'modpack', libelle: 'Modpack', icone: 'sauvegardes' },
+  { id: 'maj', libelle: 'Panneau', icone: 'maj' },
 ];
 
 export default function Avance({ sous, aller }) {
@@ -54,7 +58,9 @@ export default function Avance({ sous, aller }) {
       </div>
       <div role="tabpanel" id={`panneau-${onglet}`} aria-labelledby={`onglet-${onglet}`}>
         {onglet === 'comptes' && <Comptes />}
-        {onglet === 'jetons' && <Jetons />}
+        {onglet === 'jetons' && <Jetons aller={aller} />}
+        {onglet === 'api' && <DocApi />}
+        {onglet === 'modpack' && <MajModpack />}
         {onglet === 'journal' && <Journal />}
         {onglet === 'notifications' && <Notifications />}
         {onglet === 'maj' && <MisesAJour />}
@@ -462,7 +468,7 @@ function FormulaireJeton({ onFermer, onCree }) {
   );
 }
 
-function Jetons() {
+function Jetons({ aller }) {
   const { notifier, erreur } = useToasts();
   const { donnees, recharger } = useRessource('/api/admin/jetons');
   const [creation, setCreation] = useState(false);
@@ -486,6 +492,27 @@ function Jetons() {
 
   const jetons = donnees?.jetons;
   return (
+    <div className="pile">
+    <section className="verre carte explication">
+      <h2>À quoi sert un jeton d’API ?</h2>
+      <p>
+        Un jeton est un <strong>mot de passe pour une machine</strong> : il permet à un appareil ou à un script d’utiliser le panneau sans
+        passer par l’écran de connexion. Exemples : un bouton du Stream Deck qui démarre le serveur, une automatisation Home Assistant qui
+        affiche les joueurs en ligne, Claude qui lit l’état du serveur, un script qui lance une sauvegarde.
+      </p>
+      <ul>
+        <li>Le programme envoie l’en-tête <span className="mono">Authorization: Bearer gtnh_…</span> avec chaque requête.</li>
+        <li>
+          <strong>Rôle Joueur</strong> : voir l’état, démarrer, arrêter, sauver. <strong>Admin</strong> : tout, sauf créer des comptes ou
+          des jetons et lancer des mises à jour (réservé à une vraie session).
+        </li>
+        <li>« Restreindre » limite le jeton à quelques actions : un Stream Deck n’a besoin que de serveur.demarrer et serveur.arreter.</li>
+        <li>Un jeton par appareil : si l’un est perdu ou volé, on le révoque sans toucher aux autres.</li>
+      </ul>
+      <button type="button" className="bouton petit" onClick={() => aller('avance', 'api')}>
+        Voir toutes les routes de l’API
+      </button>
+    </section>
     <section className="verre carte">
       <header className="carte-entete">
         <div>
@@ -576,6 +603,83 @@ function Jetons() {
         </Confirmation>
       )}
     </section>
+    </div>
+  );
+}
+
+/* ---------- Documentation de l'API ---------- */
+
+function DocApi() {
+  const { notifier } = useToasts();
+  const [filtre, setFiltre] = useState('');
+  const base = window.location.origin;
+  const f = filtre.trim().toLowerCase();
+  const sections = SECTIONS_API.map((s) => ({
+    ...s,
+    routes: s.routes.filter((r) => !f || `${r.m} ${r.r} ${r.perm || ''} ${r.corps || ''} ${r.rep || ''}`.toLowerCase().includes(f)),
+  })).filter((s) => s.routes.length);
+  const copier = async (t) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      notifier('Commande copiée.', 'succes');
+    } catch {
+      notifier('Copie impossible : sélectionne le texte à la main.', 'avertissement');
+    }
+  };
+  return (
+    <div className="pile">
+      <section className="verre carte explication">
+        <h2>Documentation de l’API</h2>
+        <p>
+          Adresse de base : <span className="mono">{base}</span>. Toutes les réponses sont en JSON. Avec un jeton, ajoute l’en-tête{' '}
+          <span className="mono">Authorization: Bearer gtnh_…</span> ; depuis un navigateur connecté, les requêtes qui modifient
+          demandent en plus l’en-tête <span className="mono">X-CSRF-Token</span> (donné par /api/auth/moi).
+        </p>
+        <p className="meta">
+          Erreurs : 401 pas connecté ou jeton invalide, 403 permission refusée, 409 serveur pas démarré ou autre opération en cours,
+          429 trop de tentatives. Corps d’erreur : {'{ "erreur": "…" }'}.
+        </p>
+        <input type="search" className="recherche" placeholder="Filtrer : backup, joueurs, POST…" value={filtre} onChange={(e) => setFiltre(e.target.value)} aria-label="Filtrer les routes" />
+      </section>
+      {sections.map((s) => (
+        <section key={s.titre} className="verre carte">
+          <header className="carte-entete">
+            <h2>{s.titre}</h2>
+          </header>
+          {s.intro && <p className="meta">{s.intro}</p>}
+          <ul className="liste-api">
+            {s.routes.map((r) => (
+              <li key={r.m + r.r}>
+                <div className="liste-api-ligne">
+                  <span className={`methode methode-${r.m.toLowerCase()}`}>{r.m}</span>
+                  <span className="mono">{r.r}</span>
+                  {r.perm && <Badge ton="neutre">{r.perm}</Badge>}
+                </div>
+                {r.corps && (
+                  <div className="meta">
+                    Corps : <span className="mono">{r.corps}</span>
+                  </div>
+                )}
+                {r.rep && (
+                  <div className="meta">
+                    Réponse : <span className="mono">{r.rep}</span>
+                  </div>
+                )}
+                {r.ex && (
+                  <div className="exemple-curl">
+                    <code className="mono">{exempleCurl(r, base)}</code>
+                    <button type="button" className="bouton petit" onClick={() => copier(exempleCurl(r, base))}>
+                      <Icone nom="copier" taille={14} />
+                      <span>Copier</span>
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -693,6 +797,20 @@ function Notifications() {
               : 'Coupées dans le fichier .env du serveur (NOTIFS_HA_ACTIVES=0).'}
         </p>
         <p className="meta">Tous les événements sont notés dans le journal, même sans webhook.</p>
+        <details className="explication-details">
+          <summary>Que mettre dans HA_WEBHOOK_URL ?</summary>
+          <p>
+            L’adresse d’un <strong>webhook Home Assistant</strong> : HA la donne quand on crée une automatisation dont le déclencheur est
+            « Webhook ». Elle a la forme <span className="mono">http://&lt;adresse-de-home-assistant&gt;:8123/api/webhook/&lt;identifiant&gt;</span>.
+            Le panneau y envoie un POST JSON :
+          </p>
+          <pre className="mono bloc-code">{'{ "source": "gtnh-panel", "type": "serveur_plante", "gravite": "critique", "message": "…", "t": "2026-12-12T20:00:00Z" }'}</pre>
+          <p>
+            Dans l’automatisation, l’action peut envoyer une notification au téléphone avec{' '}
+            <span className="mono">{'{{ trigger.json.message }}'}</span>. L’identifiant est un secret : il va seulement dans le fichier
+            .env du serveur (HA_WEBHOOK_URL=…), puis on redémarre le panneau. Le bouton « Envoyer un essai » vérifie que tout marche.
+          </p>
+        </details>
         <div className="actions-formulaire">
           <button type="button" className="bouton" onClick={envoyerEssai} disabled={essai}>
             <Icone nom="cloche" taille={16} />

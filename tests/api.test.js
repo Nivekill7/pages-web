@@ -452,3 +452,127 @@ test('classement : ordre, départage dans l’équipe, joueurs privés cachés a
   for (const joueur of ['Kev_Demo', 'Ami_Un']) await admin('POST', '/api/progression/visibilite', { joueur, public: true });
   assert.equal((await ami('GET', '/api/progression')).corps.joueursPrives, 0);
 });
+
+// ---------- ajouts 2026-12-12 : console, stats joueurs, planification étendue, mise à jour du modpack ----------
+const attendreQue = async (cond, ms = 30_000) => {
+  for (const fin = Date.now() + ms; Date.now() < fin;) { if (await cond()) return true; await new Promise((r) => setTimeout(r, 300)); }
+  return false;
+};
+async function serveurActif(c) {
+  const etat = async () => (await c('GET', '/api/etat')).corps;
+  if ((await etat()).serveur !== 'actif') await c('POST', '/api/serveur/demarrer');
+  assert.ok(await attendreQue(async () => (await etat()).serveur === 'actif' && !(await etat()).operation), 'serveur démo pas actif');
+}
+async function finTache(c, id, ms = 60_000) {
+  let fin = null;
+  await attendreQue(async () => { const t = (await c('GET', `/api/taches/${id}`)).corps; if (t.etat !== 'en_cours') fin = t; return Boolean(fin); }, ms);
+  return fin;
+}
+
+test('console : liste des commandes lue avec help (admin), lecture pour la console', async () => {
+  const c = client(await connexion('admin'));
+  const ami = client(await connexion('ami'));
+  assert.equal((await ami('GET', '/api/console/commandes')).statut, 403);
+  await serveurActif(c);
+  const r = await c('POST', '/api/console/commandes/lire');
+  assert.equal(r.statut, 200);
+  const noms = r.corps.commandes.map((x) => x.cmd);
+  for (const n of ['give', 'tp', 'weather', 'bq_admin', 'visualprospecting', 'xp']) assert.ok(noms.includes(n), `${n} manquante`);
+  assert.equal(noms.filter((n) => n === 'tp').length, 1);
+  assert.match(r.corps.commandes.find((x) => x.cmd === 'weather').usage, /clear\/rain\/thunder/);
+  assert.equal((await c('GET', '/api/console/commandes')).corps.commandes.length, noms.length);
+});
+
+test('joueurs : statistiques d’activité (admin seulement), AFK dans la liste', async () => {
+  const c = client(await connexion('admin'));
+  assert.equal((await client(await connexion('ami'))('GET', '/api/joueurs/stats')).statut, 403);
+  const r = await c('GET', '/api/joueurs/stats?jours=30');
+  assert.equal(r.statut, 200);
+  const s = r.corps;
+  assert.equal(s.jours, 30);
+  assert.equal(s.parJour.length, 30);
+  assert.equal(s.chaleur.length, 7);
+  assert.equal(s.chaleur[0].length, 24);
+  assert.ok(s.serveur.ouvertures > 5, 'historique démo absent');
+  assert.ok(s.joueurs.length >= 3);
+  for (const j of s.joueurs) {
+    assert.ok(j.tempsMin >= j.afkMin && j.actifMin === j.tempsMin - j.afkMin || Math.abs(j.actifMin - (j.tempsMin - j.afkMin)) <= 1);
+    assert.ok(j.sessions >= 1);
+  }
+  assert.ok(s.totaux.pic.n >= 1);
+  const l = await c('GET', '/api/joueurs');
+  for (const j of l.corps.enLigne) assert.equal(typeof j.afk, 'boolean');
+});
+
+test('planification : actions, répétition hebdomadaire, message obligatoire pour une annonce', async () => {
+  const c = client(await connexion('admin'));
+  const quand = new Date(Date.now() + 3600_000).toISOString();
+  assert.equal((await c('POST', '/api/planification', { quand, action: 'detruire' })).statut, 400);
+  assert.equal((await c('POST', '/api/planification', { quand, action: 'annonce' })).statut, 400);
+  assert.equal((await c('POST', '/api/planification', { quand, action: 'redemarrer', repeter: [7] })).statut, 400);
+  const r = await c('POST', '/api/planification', { quand, action: 'redemarrer', repeter: [5, 1, 5] });
+  assert.equal(r.statut, 200);
+  assert.deepEqual(r.corps.repeter, [1, 5]);
+  const a = await c('POST', '/api/planification', { quand, action: 'annonce', message: 'Event\nau spawn' });
+  assert.equal(a.corps.message, 'Event au spawn');
+  const liste = (await c('GET', '/api/planification')).corps;
+  assert.ok(liste.actions.backup);
+  for (const x of [r, a]) assert.equal((await c('DELETE', `/api/planification/${x.corps.id}`)).statut, 200);
+  assert.equal((await client(await connexion('ami'))('POST', '/api/serveur/annonce', { message: 'salut' })).statut, 403);
+});
+
+test('modpack : préparer (rien ne change), appliquer, puis revenir en un clic', async () => {
+  const c = client(await connexion('admin'));
+  const serveur = path.join(data, 'serveur');
+  const mods = () => fs.readdirSync(path.join(serveur, 'mods')).sort();
+  const avant = mods();
+  assert.ok(avant.some((m) => m.startsWith('OpenBlocks')));
+  // URL hors liste refusée ; jeton admin : lecture seule.
+  assert.equal((await c('POST', '/api/admin/modpack/preparer', { url: 'https://exemple.com/x.zip' })).statut, 400);
+  assert.equal((await c('POST', '/api/admin/modpack/preparer', { url: 'http://downloads.gtnewhorizons.com/x.zip' })).statut, 400);
+  assert.equal((await c('POST', '/api/admin/modpack/appliquer', { confirmation: 'METTRE A JOUR' })).statut, 409);
+
+  const p = await c('POST', '/api/admin/modpack/preparer', {});
+  assert.equal(p.statut, 200);
+  assert.equal((await finTache(c, p.corps.tache)).etat, 'reussie');
+  const e = (await c('GET', '/api/admin/modpack')).corps;
+  assert.equal(e.installee.version, '2.9.2');
+  assert.equal(e.preparation.version, '2.9.3');
+  assert.deepEqual(e.preparation.mods.retires, ['OpenBlocks-1.7.10-1.3-GTNH.jar']);
+  assert.deepEqual(e.preparation.mods.ajoutes, ['NouveauMod-1.0.0.jar']);
+  assert.equal(e.preparation.mods.majs.length, 2);
+  assert.ok(e.preparation.script.ligne.startsWith('java'));
+  assert.ok(e.preparation.ignores.includes('server.properties'));
+  assert.deepEqual(mods(), avant, 'la préparation ne doit rien toucher');
+
+  assert.equal((await c('POST', '/api/admin/modpack/appliquer', { confirmation: 'oui' })).statut, 400);
+  const a = await c('POST', '/api/admin/modpack/appliquer', { confirmation: 'METTRE A JOUR', garderMods: ['OpenBlocks-1.7.10-1.3-GTNH.jar', '../../etc/passwd'] });
+  assert.equal(a.statut, 200);
+  const fa = await finTache(c, a.corps.tache, 90_000);
+  assert.equal(fa?.etat, 'reussie', JSON.stringify(fa?.sortie?.slice(-5)));
+  const apres = mods();
+  assert.ok(apres.includes('NouveauMod-1.0.0.jar'));
+  assert.ok(apres.includes('OpenBlocks-1.7.10-1.3-GTNH.jar'), 'mod gardé à la demande');
+  assert.ok(apres.some((m) => /GT5-Unofficial-5\.09\.46/.test(m)));
+  assert.equal(fs.readFileSync(path.join(serveur, 'server.properties'), 'utf8'), 'level-name=World\n', 'server.properties gardé');
+  assert.equal(fs.readFileSync(path.join(serveur, 'World', 'level.dat'), 'utf8'), 'monde');
+  assert.ok(!fs.readFileSync(path.join(serveur, 'startserver-java9.sh'), 'utf8').includes('queryResult'), 'drapeau retiré');
+  assert.ok(fa.sortie.some((l) => /Drapeau -Dfml\.queryResult=confirm ajouté/.test(l)));
+  const e2 = (await c('GET', '/api/admin/modpack')).corps;
+  assert.equal(e2.installee.version, '2.9.3');
+  assert.equal(e2.preparation, null);
+  assert.equal(e2.sauvegardes.length, 1);
+
+  // Le monde change après la mise à jour ; revenir remet mods ET monde d'avant.
+  fs.writeFileSync(path.join(serveur, 'World', 'level.dat'), 'monde-apres');
+  assert.equal((await c('POST', '/api/admin/modpack/retour', { id: e2.sauvegardes[0].id, confirmation: 'non' })).statut, 400);
+  assert.equal((await c('POST', '/api/admin/modpack/retour', { id: '../x', confirmation: 'REVENIR' })).statut, 404);
+  const rt = await c('POST', '/api/admin/modpack/retour', { id: e2.sauvegardes[0].id, confirmation: 'REVENIR' });
+  assert.equal(rt.statut, 200);
+  const fr = await finTache(c, rt.corps.tache, 90_000);
+  assert.equal(fr?.etat, 'reussie', JSON.stringify(fr?.sortie?.slice(-5)));
+  assert.deepEqual(mods(), avant);
+  assert.equal(fs.readFileSync(path.join(serveur, 'World', 'level.dat'), 'utf8'), 'monde');
+  assert.ok(fs.readdirSync(data).some((n) => n.startsWith('serveur.annule-')), 'installation annulée gardée de côté');
+  assert.equal((await c('GET', '/api/admin/modpack')).corps.installee.version, '2.9.2');
+});

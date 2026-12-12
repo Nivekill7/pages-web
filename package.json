@@ -13,7 +13,7 @@
     "build": "vite build",
     "start": "node server/index.js",
     "utilisateur": "node scripts/utilisateur.js",
-    "test": "node --test tests/api.test.js",
+    "test": "node --test tests/api.test.js tests/unites.test.js",
     "test:python": "python3 outils/test_gestion_backups.py"
   },
   "dependencies": {

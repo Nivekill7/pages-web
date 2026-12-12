@@ -23,6 +23,7 @@ export const TYPES_OPERATION = {
   backup: 'Sauvegarde',
   save: 'Sauvegarde',
   sauvegarde: 'Sauvegarde',
+  'maj-modpack': 'Mise à jour du modpack',
 };
 
 export function libelleOperation(type) {

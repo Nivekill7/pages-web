@@ -22,6 +22,9 @@ import * as progression from './progression.js';
 import * as checklists from './checklists.js';
 import * as visibilite from './visibilite.js';
 import * as arretAuto from './arretAuto.js';
+import * as activite from './activite.js';
+import * as majModpack from './majModpack.js';
+import { lireCommandesServeur, lireDepuisServeur } from './commandesServeur.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -221,7 +224,8 @@ function listeNoms(rep) {
 
 app.get('/api/joueurs', exiger('joueurs.voir'), route(async (req) => {
   const e = srv.etatActuel();
-  const res = { enLigne: e.joueurs.enLigne, max: e.joueurs.max, whitelist: null, bannis: null };
+  const afk = new Set(activite.afkMaintenant());
+  const res = { enLigne: e.joueurs.enLigne.map((j) => ({ ...j, afk: afk.has(j.nom) })), max: e.joueurs.max, whitelist: null, bannis: null };
   if (req.qui.permissions.includes('joueurs.moderer') && e.serveur === 'actif') {
     try {
       res.whitelist = listeNoms(await srv.adaptateur.rcon('whitelist list'));
@@ -247,6 +251,23 @@ for (const [nom, construire] of Object.entries(moderation)) {
     return { ok: true, reponse: await rconActif(cmd) };
   }));
 }
+
+// Statistiques d'activité (admin) : heures d'ouverture, temps de jeu, sessions, AFK,
+// + les statistiques Minecraft du monde (stats/<uuid>.json) quand la page Progression peut les lire.
+app.get('/api/joueurs/stats', exiger('joueurs.moderer'), route(async (req) => {
+  const r = activite.statistiques(req.query.jours);
+  let mc = [];
+  try {
+    const p = await progression.resume({ admin: true, pseudo: null });
+    mc = (p.joueurs || []).map((j) => ({ nom: j.nom, minecraft: { ...(j.stats || {}), niveau: j.xp?.niveau ?? null } }));
+  } catch { /* quêtes illisibles : on se passe des stats Minecraft */ }
+  const parNom = new Map(mc.map((x) => [x.nom.toLowerCase(), x.minecraft]));
+  for (const j of r.joueurs) j.minecraft = parNom.get(j.nom.toLowerCase()) || null;
+  // Joueurs connus du monde mais pas vus par le panneau pendant la période.
+  const vus = new Set(r.joueurs.map((j) => j.nom.toLowerCase()));
+  r.autres = mc.filter((x) => !vus.has(x.nom.toLowerCase()));
+  return r;
+}));
 
 app.get('/api/avatar/:nom', exiger('joueurs.voir'), route(async (req, res) => {
   const a = await avatar(req.params.nom);
@@ -344,6 +365,14 @@ app.post('/api/console/commande', exiger('rcon'), exigerAdmin, route(async (req)
   const reponse = await rconActif(cmd);
   if (reponse) diffuser(reponse.replace(/§./g, ''));
   return { reponse };
+}));
+
+// Aide-mémoire : commandes annoncées par le serveur (help), pour compléter la liste de la console.
+app.get('/api/console/commandes', exiger('console'), (req, res) => res.json(lireCommandesServeur()));
+app.post('/api/console/commandes/lire', exiger('rcon'), exigerAdmin, route(async (req) => {
+  if (srv.etatActuel().serveur !== 'actif') throw new ErreurValidation("Le serveur n'est pas démarré (ou charge encore)", 409);
+  journaliser(req.qui.nom, 'console.lire_aide');
+  return lireDepuisServeur((cmd) => srv.adaptateur.rcon(cmd));
 }));
 
 // ---------- sauvegardes ----------
@@ -460,11 +489,19 @@ app.get('/api/taches/:id', exiger('etat.voir'), (req, res) => {
 });
 
 // ---------- planification ----------
-app.get('/api/planification', exiger('planif.voir'), (req, res) => res.json({ ouvertures: planif.listerOuvertures() }));
+app.get('/api/planification', exiger('planif.voir'), (req, res) => res.json({ ouvertures: planif.listerOuvertures(), actions: planif.ACTIONS }));
 app.post('/api/planification', exiger('planif.gerer'), route(async (req) => planif.ajouterOuverture(req.body || {}, req.qui.nom)));
 app.delete('/api/planification/:id', exiger('planif.gerer'), route(async (req) => {
   if (!planif.supprimerOuverture(req.params.id, req.qui.nom)) throw new ErreurValidation('Introuvable', 404);
   return { ok: true };
+}));
+
+// Message immédiat à tous les joueurs (« say »), depuis les actions rapides de la Planification.
+app.post('/api/serveur/annonce', exiger('planif.gerer'), route(async (req) => {
+  const m = String(req.body?.message ?? '').replace(/[\x00-\x1f\x7f§]/g, ' ').trim().slice(0, 200);
+  if (!m) throw new ErreurValidation('Écris le message à envoyer');
+  journaliser(req.qui.nom, 'serveur.annonce', { message: m });
+  return { ok: true, reponse: await rconActif(`say ${m}`) };
 }));
 
 // Arrêt automatique après N minutes sans joueur.
@@ -516,6 +553,12 @@ admin.post('/notifs/essai', route(async (req) => {
 admin.get('/ota', route(async () => etatOta()));
 admin.post('/ota/appliquer', route(async (req) => ({ tache: lancerMiseAJour({ confirmation: req.body?.confirmation, retour: false }, req.qui.nom).id })));
 admin.post('/ota/retour', route(async (req) => ({ tache: lancerMiseAJour({ confirmation: req.body?.confirmation, retour: true }, req.qui.nom).id })));
+// Mise à jour du modpack du serveur Minecraft (voir server/majModpack.js).
+admin.get('/modpack', route(async () => majModpack.etat()));
+admin.post('/modpack/preparer', route(async (req) => ({ tache: majModpack.preparer(req.body || {}, req.qui.nom).id })));
+admin.post('/modpack/annuler', route(async (req) => majModpack.annulerPreparation(req.qui.nom)));
+admin.post('/modpack/appliquer', route(async (req) => ({ tache: majModpack.appliquer(req.body || {}, req.qui.nom).id })));
+admin.post('/modpack/retour', route(async (req) => ({ tache: (await majModpack.revenir(req.body || {}, req.qui.nom)).id })));
 app.use('/api/admin', admin);
 
 // ---------- compatibilité v1 (Stream Deck déjà configuré) ----------
@@ -552,10 +595,12 @@ app.use((err, req, res, next) => {
 });
 
 // ---------- démarrage ----------
+majModpack.graineServeurDemo();
 srv.lancerBoucles();
-planif.lancerPlanification();
+planif.lancerPlanification({ backup: lancerSave });
 arretAuto.lancerArretAuto();
 lancerWhitelist();
+activite.lancerActivite();
 progression.lancerProgression({ joueursEnLigne: () => (srv.etatActuel().joueurs?.enLigne || []).map((j) => j.nom) });
 
 const serveurHttp = app.listen(config.port, config.host, () => {
@@ -571,11 +616,12 @@ async function fermer() {
   fermeture = true;
   console.log('Arrêt du panneau...');
   if (arreterTail) { arreterTail(); arreterTail = null; }
-  while (srv.etatActuel().operation && ['rollback', 'backup'].includes(srv.etatActuel().operation.type)) {
+  while (srv.etatActuel().operation && ['rollback', 'backup', 'maj-modpack'].includes(srv.etatActuel().operation.type)) {
     console.log(`Attente de la fin de l'opération « ${srv.etatActuel().operation.type} » avant de quitter...`);
     await new Promise((r) => setTimeout(r, 5000));
   }
   srv.arreterBoucles();
+  activite.arreterActivite();
   srv.adaptateur.fermerRcon();
   serveurHttp.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();

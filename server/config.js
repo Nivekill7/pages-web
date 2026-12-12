@@ -66,7 +66,8 @@ export const config = {
     password: texte('RCON_PASSWORD', ''),
   },
   service: texte('GTNH_SERVICE', 'gtnh'),
-  gtnhDir: etendre(texte('GTNH_DIR', accueil('gtnh_server'))),
+  // Démo : un faux dossier serveur dans data/ (la mise à jour du modpack y travaille pour de vrai).
+  gtnhDir: etendre(texte('GTNH_DIR', demo ? path.join(dataDir, 'serveur') : accueil('gtnh_server'))),
   javaMatch: texte('JAVA_MATCH', 'gtnh_server|lwjgl3ify|forge'),
   sudo: {
     start: texte('SUDO_START', '/usr/local/bin/gtnh-start'),
@@ -107,12 +108,30 @@ export const config = {
     if (v) return path.resolve(racine, etendre(v));
     return demo ? path.join(dataDir, 'monde', 'betterquesting') : '';
   })(),
+  // Mise à jour du modpack (Avancé > Modpack).
+  modpackVersion: texte('MODPACK_VERSION', demo ? '2.9.2' : ''),
+  maj: {
+    // Téléchargement et décompression du nouveau zip (quelques Go), avant de toucher au serveur.
+    dossier: path.resolve(racine, etendre(texte('MAJ_DOSSIER', path.join(dataDir, 'modpack')))),
+    // Copies complètes d'avant mise à jour (retour arrière en un clic).
+    sauvegardes: path.resolve(racine, etendre(texte('MAJ_SAUVEGARDES', demo ? path.join(dataDir, 'avant-maj') : '/mnt/hdd/gtnh-backups/avant-maj'))),
+    // Script de démarrage (dans GTNH_DIR) où ajouter le drapeau du premier démarrage.
+    script: texte('START_SCRIPT', 'startserver-java9.sh'),
+  },
+  // Suivi d'activité (sessions, heures d'ouverture, AFK) : durée de conservation et seuil AFK.
+  activite: {
+    jours: entier('ACTIVITE_JOURS', 90),
+    afkMinutes: entier('AFK_MINUTES', 5),
+  },
   // Toutes les combien de secondes le panneau regarde si les fichiers de quêtes ont changé.
   quetesIntervalle: entier('QUETES_INTERVALLE', 20),
 };
 if (config.quetesIntervalle < 5) throw new Error('QUETES_INTERVALLE : 5 secondes au minimum');
 if (!/^[A-Za-z0-9_. -]{1,64}$/.test(config.monde) || config.monde.startsWith('.')) throw new Error('MONDE : nom de dossier invalide');
 
+if (config.activite.jours < 7 || config.activite.jours > 400) throw new Error('ACTIVITE_JOURS : entre 7 et 400');
+if (config.activite.afkMinutes < 2 || config.activite.afkMinutes > 120) throw new Error('AFK_MINUTES : entre 2 et 120');
+if (!/^[\w.-]{1,64}$/.test(config.maj.script)) throw new Error('START_SCRIPT : nom de fichier simple attendu (dans GTNH_DIR)');
 if (config.corbeilleJours < 1) throw new Error('CORBEILLE_JOURS doit valoir au moins 1');
 
 // Garde-fou : la démo n'écoute jamais ailleurs qu'en local.

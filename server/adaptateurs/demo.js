@@ -87,6 +87,15 @@ export async function arreter() {
 }
 
 // ---------- RCON simulé ----------
+const AIDE_DEMO = [
+  'achievement <give> <stat_name> [player]', 'ban <name> [reason ...]', 'banlist [ips|players]', 'bq_admin <command>',
+  'clear <player> [item] [data]', 'debug <start|stop>', 'effect <player> <effect> [seconds] [amplifier]',
+  'forge <tps|track>', 'gamemode <mode> [player]', 'gamerule <rule name> [value]', 'give <player> <item> [amount] [data] [dataTag]',
+  'gt <subcommand>', 'help [page|command name]', 'kick <player> [reason ...]', 'list', 'nbtedit', 'op <player>',
+  'pardon <name>', 'ranks <subcommand>', 'save-all', 'say <message ...>', 'stop', 'thaumcraft <action> [<player> [<value>]]',
+  'time <set|add> <value>', 'tp [target player] <destination player> OR /tp [target player] <x> <y> <z>', 'visualprospecting <subcommand>',
+  'weather <clear/rain/thunder> [duration in seconds]', 'whitelist <on|off|list|add|remove|reload>', 'xp <amount> [player] OR /xp <amount>L [player]',
+];
 const PSEUDO = /^[A-Za-z0-9_]{1,16}$/;
 export async function rcon(commande) {
   if (s.etat !== 'actif') throw new Error('RCON injoignable : serveur arrêté');
@@ -130,8 +139,13 @@ export async function rcon(commande) {
     case 'say':
       log('INFO', 'Server thread', `[Server] ${args.join(' ')}`);
       return '';
-    case 'help':
-      return 'Commandes de démo : list, forge tps, save-all, say, whitelist, banlist, kick, ban, pardon, time, weather';
+    case 'help': {
+      // Même forme que Minecraft 1.7.10 par RCON : lignes collées, 7 commandes par page.
+      const page = Math.max(1, Number(args[0]) || 1);
+      const pages = Math.ceil(AIDE_DEMO.length / 7);
+      const morceau = AIDE_DEMO.slice((page - 1) * 7, page * 7).map((u) => `/${u}`).join('');
+      return `--- Showing help page ${Math.min(page, pages)} of ${pages} (/help <page>) ---${morceau}`;
+    }
     case 'time':
     case 'weather':
       return 'OK (démo)';
@@ -173,6 +187,24 @@ setInterval(() => {
     log('INFO', 'Server thread', `<${s.joueurs[0] || 'Kev_Demo'}> ${['on lance le EBF ?', 'besoin de cuivre', 'la ligne de vapeur fuit', 'bientôt LV !'][Math.floor(Math.random() * 4)]}`);
   }
 }, 4000).unref();
+
+// ---------- positions simulées (détection AFK) ----------
+// Chaque joueur bouge, sauf de temps en temps où il reste immobile quelques minutes (AFK).
+const positionsDemo = new Map();
+export async function positionsJoueurs(noms) {
+  const res = {};
+  for (const nom of noms) {
+    let p = positionsDemo.get(nom) || { x: 0, z: 0, immobileJusqua: 0 };
+    const t = Date.now();
+    if (t > p.immobileJusqua) {
+      if (Math.random() < 0.08) p.immobileJusqua = t + (2 + Math.random() * 8) * 60_000;
+      else p = { ...p, x: p.x + Math.round(Math.random() * 20 - 10), z: p.z + Math.round(Math.random() * 20 - 10) };
+    }
+    positionsDemo.set(nom, p);
+    res[nom] = `${p.x}.0,64.0,${p.z}.0,90,0`;
+  }
+  return res;
+}
 
 export async function logsRecents() {
   return historique.slice(-200);

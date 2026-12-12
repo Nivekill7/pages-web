@@ -935,9 +935,10 @@ img {
 }
 
 /* ---------- Cartes de stats ---------- */
+/* Une seule ligne de 5 cartes sur ordinateur ; 3 puis 2 colonnes quand la place manque. */
 .grille-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
 }
 .carte-stat {
@@ -2298,6 +2299,12 @@ input[readonly] {
   gap: 3px;
 }
 
+@media (max-width: 1280px) {
+  .grille-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 1100px) {
   .grille-graphes {
     grid-template-columns: minmax(0, 1fr);
@@ -2683,4 +2690,349 @@ input[readonly] {
   .rouet {
     animation: tourne 1.6s linear infinite !important;
   }
+}
+
+/* ---------- Console : liste des commandes et aide-mémoire ---------- */
+.console-commande {
+  position: relative;
+}
+.console-suggestions {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  max-height: min(420px, 55vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  background: #111a2c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: var(--ombre-forte);
+  color: #e2e8f0;
+}
+.console-suggestions li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.console-suggestions li.actif {
+  background: rgba(96, 165, 250, 0.18);
+}
+.sugg-syntaxe {
+  color: #93c5fd;
+  font-size: 0.86rem;
+}
+.sugg-desc {
+  font-size: 0.82rem;
+  color: #cbd5e1;
+}
+.console-suggestions .sugg-pied {
+  cursor: default;
+  font-size: 0.75rem;
+  color: #7c8aa0;
+}
+.console-indice .mono {
+  color: var(--accent);
+}
+.aide-commandes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.aide-commandes-outils {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.aide-commandes-outils .recherche {
+  flex: 1 1 220px;
+}
+.liste-commandes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.liste-commandes li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--verre-creux);
+}
+.liste-commandes-texte {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.liste-commandes-syntaxe {
+  font-weight: 600;
+  color: var(--accent);
+}
+.derniere-sauvegarde {
+  margin-bottom: 4px;
+}
+
+/* ---------- Joueurs : statistiques ---------- */
+.stats-joueurs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+.grille-tuiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.tuile-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--verre-creux);
+}
+.tuile-stat strong {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.titre-sous-section {
+  margin-top: 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.barres-jours {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 120px;
+  padding: 6px 0;
+}
+.barre-jour {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+.barre-jour .barre {
+  flex: 1;
+  min-height: 1px;
+  border-radius: 3px 3px 0 0;
+}
+.barre-ouvert {
+  background: var(--accent);
+  opacity: 0.45;
+}
+.barre-jeu {
+  background: var(--orange);
+}
+.legende i.barre-ouvert,
+.legende i.barre-jeu {
+  display: inline-block;
+}
+.chaleur {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-x: auto;
+}
+.chaleur-ligne {
+  display: grid;
+  grid-template-columns: 38px repeat(24, minmax(12px, 1fr));
+  gap: 2px;
+  align-items: center;
+}
+.chaleur-heure {
+  font-size: 0.7rem;
+  color: var(--texte-2);
+}
+.chaleur-case {
+  height: 16px;
+  border-radius: 3px;
+  background: var(--orange);
+}
+.defilement-horizontal {
+  overflow-x: auto;
+}
+.tableau-stats th,
+.tableau-stats td {
+  white-space: nowrap;
+}
+.bouton-tri {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.bouton-tri.actif {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.cellule-joueur {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Planification : jours et actions rapides ---------- */
+.choix-jours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.choix-jour {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--verre-creux);
+  cursor: pointer;
+}
+.choix-jour.actif {
+  background: var(--accent);
+  color: #fff;
+}
+.choix-jour input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.choix-jour:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.actions-rapides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* ---------- Avancé : explications et doc API ---------- */
+.explication p,
+.explication ul {
+  margin: 8px 0;
+  line-height: 1.55;
+}
+.explication ul {
+  padding-left: 20px;
+}
+.explication-details {
+  margin-top: 10px;
+}
+.explication-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.explication-details p {
+  margin: 8px 0;
+  line-height: 1.55;
+}
+.bloc-code {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--verre-creux);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+}
+.liste-api {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.liste-api li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--bordure);
+  overflow-wrap: anywhere;
+}
+.liste-api li:last-child {
+  border-bottom: 0;
+}
+.liste-api-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.methode {
+  min-width: 58px;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--texte-2);
+}
+.methode-get {
+  background: var(--vert);
+}
+.methode-post {
+  background: var(--accent);
+}
+.methode-delete {
+  background: var(--rouge);
+}
+.exemple-curl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.exemple-curl code {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--verre-creux);
+  font-size: 0.78rem;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+/* ---------- Avancé : mise à jour du modpack ---------- */
+.versions-dispo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.liste-mods {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.petit-texte {
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }

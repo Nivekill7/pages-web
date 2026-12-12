@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { useDirect } from '../contexte.js';
 import { DUREES } from '../constantes.js';
-import { dateAbsolue, go, moEnGo, nombre, relatif } from '../format.js';
-import { useMaintenant } from '../hooks/divers.js';
+import { go, moEnGo, nombre } from '../format.js';
 import Courbe from '../components/Courbe.jsx';
 import FicheServeur from '../components/FicheServeur.jsx';
 import Icone from '../components/Icone.jsx';
@@ -46,7 +45,6 @@ function CarteStat({ icone, titre, valeur, unite, sous, ton, children, couleur }
 export default function TableauDeBord() {
   const { etat, points } = useDirect();
   const { erreur } = useToasts();
-  const maintenant = useMaintenant(30000);
   const [dureeChoisie, setDuree] = useState(3600);
   const [historique, setHistorique] = useState(null);
   const [chargement, setChargement] = useState(false);
@@ -192,16 +190,6 @@ export default function TableauDeBord() {
           </div>
         </CarteStat>
 
-        <CarteStat
-          icone="sauvegardes"
-          titre="Dernière sauvegarde"
-          couleur="var(--texte-2)"
-          valeur={etat?.derniereBackup ? relatif(etat.derniereBackup, maintenant) : 'Aucune'}
-          sous={etat?.derniereBackup ? dateAbsolue(etat.derniereBackup) : ' '}
-          ton={
-            etat?.derniereBackup && maintenant - new Date(etat.derniereBackup).getTime() > 26 * 3600 * 1000 ? 'orange' : undefined
-          }
-        />
       </div>
 
       <section className="section-graphes" aria-labelledby="titre-historique">

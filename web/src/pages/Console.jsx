@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useSession } from '../contexte.js';
 import { nettoyerLigne } from '../format.js';
 import { useEventSource } from '../hooks/useEventSource.js';
 import Icone from '../components/Icone.jsx';
+import { chercher, fusionner } from '../commandes.js';
+import AideCommandes, { Insignes } from '../components/AideCommandes.jsx';
 import { EnTetePage } from '../components/Petits.jsx';
 
 const MAX_LIGNES = 1000;
@@ -30,6 +32,38 @@ export default function Console() {
   const historique = useRef([]);
   const posHistorique = useRef(-1);
   const brouillon = useRef('');
+  const refSaisie = useRef(null);
+  const [serveur, setServeur] = useState(null); // commandes annoncées par le serveur (help)
+  const [aideOuverte, setAideOuverte] = useState(false);
+  const [choix, setChoix] = useState(0);
+  const [listeFermee, setListeFermee] = useState(false);
+
+  useEffect(() => {
+    api.get('/api/console/commandes').then(setServeur).catch(() => setServeur({ lueLe: null, commandes: [] }));
+  }, []);
+  const catalogue = useMemo(() => fusionner(serveur?.commandes), [serveur]);
+  // Liste déroulante : ouverte quand la saisie commence par « / » (sans espace après le nom de commande).
+  const enCommande = /^\/\S*$/.test(commande);
+  const suggestions = useMemo(() => (enCommande ? chercher(catalogue, commande).slice(0, 8) : []), [enCommande, catalogue, commande]);
+  const listeVisible = enCommande && !listeFermee && suggestions.length > 0;
+  // Indice de syntaxe : la commande connue la plus longue qui commence la saisie.
+  const indice = useMemo(() => {
+    const t = commande.trim().replace(/^\//, '').toLowerCase();
+    if (!t || enCommande) return null;
+    return catalogue
+      .filter((c) => t === c.cmd.toLowerCase() || t.startsWith(c.cmd.toLowerCase() + ' '))
+      .sort((a, b) => b.cmd.length - a.cmd.length)[0] || null;
+  }, [commande, catalogue, enCommande]);
+
+  const inserer = (texte) => {
+    setCommande(texte);
+    setListeFermee(false);
+    setChoix(0);
+    requestAnimationFrame(() => {
+      const el = refSaisie.current;
+      if (el) { el.focus(); el.setSelectionRange(texte.length, texte.length); }
+    });
+  };
 
   const ajouter = useCallback((nouvelles) => {
     const preparees = nouvelles.map((n) => {
@@ -133,6 +167,25 @@ export default function Console() {
   };
 
   const surTouche = (e) => {
+    if (listeVisible) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const n = suggestions.length;
+        setChoix((c) => (e.key === 'ArrowDown' ? (c + 1) % n : (c - 1 + n) % n));
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        const c = suggestions[Math.min(choix, suggestions.length - 1)];
+        if (c) inserer(c.cmd + ' ');
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setListeFermee(true);
+        return;
+      }
+    }
     const h = historique.current;
     if (e.key === 'ArrowUp') {
       if (!h.length) return;
@@ -155,6 +208,10 @@ export default function Console() {
           <span className="pastille-point" aria-hidden="true" />
           {statut === 'connecte' ? 'En direct' : statut === 'reconnexion' ? 'Reconnexion…' : 'Connexion…'}
         </span>
+        <button type="button" className="bouton" onClick={() => setAideOuverte(true)}>
+          <Icone nom="info" taille={17} />
+          <span>Aide-mémoire</span>
+        </button>
         <button type="button" className="bouton" onClick={() => setLignes([])}>
           Effacer l’affichage
         </button>
@@ -189,13 +246,48 @@ export default function Console() {
             <span className="console-invite mono" aria-hidden="true">
               &gt;
             </span>
+            {listeVisible && (
+              <ul className="console-suggestions verre-fort" role="listbox" id="console-suggestions" aria-label="Commandes possibles">
+                {suggestions.map((c, i) => (
+                  <li
+                    key={c.cmd}
+                    id={`sugg-${i}`}
+                    role="option"
+                    aria-selected={i === choix}
+                    className={i === choix ? 'actif' : ''}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      inserer(c.cmd + ' ');
+                    }}
+                    onMouseEnter={() => setChoix(i)}
+                  >
+                    <span className="mono sugg-syntaxe">{c.syntaxe}</span>
+                    <span className="sugg-desc">
+                      {c.desc} <Insignes c={c} />
+                    </span>
+                  </li>
+                ))}
+                <li className="sugg-pied meta" aria-hidden="true">
+                  ↑ ↓ choisir · Tab ou Entrée insérer · Échap fermer
+                </li>
+              </ul>
+            )}
             <input
+              ref={refSaisie}
               className="mono"
               type="text"
               value={commande}
-              onChange={(e) => setCommande(e.target.value)}
+              role="combobox"
+              aria-expanded={listeVisible}
+              aria-controls="console-suggestions"
+              aria-activedescendant={listeVisible ? `sugg-${choix}` : undefined}
+              onChange={(e) => {
+                setCommande(e.target.value);
+                setListeFermee(false);
+                setChoix(0);
+              }}
               onKeyDown={surTouche}
-              placeholder="Commande (ex. : forge tps, list, say Bonjour)"
+              placeholder="Tape « / » pour voir toutes les commandes (ex. : /give, /say, /ban)"
               aria-label="Commande à envoyer au serveur"
               maxLength={1000}
               autoComplete="off"
@@ -212,7 +304,26 @@ export default function Console() {
           <p className="console-lecture">Lecture seule : tu n’as pas la permission d’envoyer des commandes.</p>
         )}
       </section>
-      <p className="aide">Flèches haut et bas : commandes précédentes. Le « / » du début est facultatif.</p>
+      {indice ? (
+        <p className="aide console-indice">
+          <span className="mono">{indice.syntaxe}</span> : {indice.desc} <Insignes c={indice} />
+        </p>
+      ) : (
+        <p className="aide">« / » : liste des commandes. Flèches haut et bas : commandes précédentes. Le « / » du début est facultatif.</p>
+      )}
+      {aideOuverte && (
+        <AideCommandes
+          catalogue={catalogue}
+          serveur={serveur}
+          peutLire={peut('rcon')}
+          surLu={setServeur}
+          onUtiliser={(texte) => {
+            setAideOuverte(false);
+            inserer(texte);
+          }}
+          onFermer={() => setAideOuverte(false)}
+        />
+      )}
     </div>
   );
 }

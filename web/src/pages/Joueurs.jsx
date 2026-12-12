@@ -3,6 +3,7 @@ import { api, PSEUDO_VALIDE } from '../api.js';
 import { useDirect, useSession } from '../contexte.js';
 import Icone from '../components/Icone.jsx';
 import Modale from '../components/Modale.jsx';
+import StatsJoueurs from '../components/StatsJoueurs.jsx';
 import { Avatar, Chargement, EnTetePage, Vide } from '../components/Petits.jsx';
 import { useToasts } from '../components/Toasts.jsx';
 
@@ -161,10 +162,17 @@ export default function Joueurs() {
                 <Avatar nom={j.nom} taille={48} />
                 <div className="carte-joueur-texte">
                   <strong className="pseudo">{j.nom}</strong>
-                  <span className="pastille pastille-vert pastille-compacte">
-                    <span className="pastille-point" aria-hidden="true" />
-                    En ligne
-                  </span>
+                  {j.afk ? (
+                    <span className="pastille pastille-orange pastille-compacte" title="Immobile depuis plusieurs minutes">
+                      <span className="pastille-point" aria-hidden="true" />
+                      AFK
+                    </span>
+                  ) : (
+                    <span className="pastille pastille-vert pastille-compacte">
+                      <span className="pastille-point" aria-hidden="true" />
+                      En ligne
+                    </span>
+                  )}
                 </div>
                 {moderateur && (
                   <div className="carte-joueur-actions">
@@ -229,6 +237,8 @@ export default function Joueurs() {
           </section>
         </div>
       )}
+
+      {moderateur && <StatsJoueurs />}
 
       {moderation && (
         <ModaleModeration

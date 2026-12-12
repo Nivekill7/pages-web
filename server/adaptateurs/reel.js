@@ -3,8 +3,11 @@
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
 import { Rcon } from 'rcon-client';
 import { config } from '../config.js';
+import { lireNbt } from '../quetes/statsJoueurs.js';
 
 function exec(cmd, args, { timeout = 30_000 } = {}) {
   return new Promise((resolve) => {
@@ -191,4 +194,25 @@ export function lancerPython(args, surLigne, { timeout = 30 * 60_000 } = {}) {
     p.on('error', (e) => { clearTimeout(minuterie); resolve({ code: 127, stdout: '', erreur: e.message }); });
     p.on('close', (code) => { clearTimeout(minuterie); clearTimeout(forcer); resolve({ code: code ?? 1, stdout }); });
   });
+}
+
+// ---------- positions des joueurs (détection AFK) ----------
+// usercache.json (pseudo -> UUID) à la racine du serveur, puis Pos et Rotation dans <monde>/playerdata/<uuid>.dat.
+// Rend { pseudo: "x,y,z,lacet,tangage" } ; un joueur dont le fichier est illisible est simplement absent.
+export async function positionsJoueurs(noms) {
+  let cache = [];
+  try { cache = JSON.parse(await fs.readFile(path.join(config.gtnhDir, 'usercache.json'), 'utf8')); } catch { return {}; }
+  const uuidDe = new Map(cache.map((c) => [String(c.name).toLowerCase(), String(c.uuid).toLowerCase()]));
+  const res = {};
+  for (const nom of noms) {
+    const uuid = uuidDe.get(nom.toLowerCase());
+    if (!uuid || !/^[0-9a-f-]{36}$/.test(uuid)) continue;
+    try {
+      const brut = await fs.readFile(path.join(config.gtnhDir, config.monde, 'playerdata', `${uuid}.dat`));
+      const n = lireNbt(zlib.gunzipSync(brut, { maxOutputLength: 32 * 1024 * 1024 }));
+      if (!Array.isArray(n.Pos)) continue;
+      res[nom] = [...n.Pos.map((v) => Number(v).toFixed(1)), ...(n.Rotation || []).map((v) => Number(v).toFixed(0))].join(',');
+    } catch { /* fichier en cours d'écriture ou absent */ }
+  }
+  return res;
 }
